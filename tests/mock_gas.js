@@ -328,6 +328,11 @@ function createGasMock() {
           rule.criteriaValues = [n];
           return this;
         },
+        requireDate() {
+          rule.criteriaType = 'DATE';
+          rule.criteriaValues = [];
+          return this;
+        },
         setAllowInvalid(v) { rule.allowInvalid = !!v; return this; },
         setHelpText(v) { rule.helpText = String(v); return this; },
         build() {
