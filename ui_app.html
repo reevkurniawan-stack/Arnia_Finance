@@ -1,0 +1,113 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<base target="_top">
+<meta charset="utf-8">
+<style>
+  :root { --bg:#f4f6f9; --card:#fff; --text:#1c2330; --muted:#5f6b7a; --line:#d9dee6; --accent:#1f3a5f; --err:#b3261e; --ok:#1b6e3c; }
+  @media (prefers-color-scheme: dark) { :root { --bg:#10151c; --card:#1a212b; --text:#e8edf3; --muted:#9aa7b6; --line:#2b3542; --accent:#6ea0e0; --err:#ff8a80; --ok:#7bd69b; } }
+  * { box-sizing: border-box; }
+  body { margin:0; font:16px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif; background:var(--bg); color:var(--text); }
+  main { max-width:420px; margin:0 auto; padding:24px 16px 48px; }
+  h1 { font-size:1.3rem; margin:8px 0 4px; } p.sub { margin:0 0 16px; color:var(--muted); font-size:.92rem; }
+  .card { background:var(--card); border:1px solid var(--line); border-radius:14px; padding:18px; margin-top:14px; }
+  label { display:block; font-size:.88rem; color:var(--muted); margin:12px 0 4px; }
+  input { width:100%; padding:12px; font-size:1rem; border:1px solid var(--line); border-radius:10px; background:transparent; color:var(--text); }
+  button { width:100%; margin-top:16px; padding:13px; font-size:1rem; font-weight:600; border:0; border-radius:10px; background:var(--accent); color:#fff; cursor:pointer; }
+  @media (prefers-color-scheme: dark) { button { color:#10151c; } }
+  button.link { background:transparent; color:var(--accent); font-weight:500; margin-top:8px; }
+  button[disabled] { opacity:.6; cursor:default; }
+  .msg { min-height:1.4em; margin-top:12px; font-size:.92rem; } .msg.err { color:var(--err); } .msg.ok { color:var(--ok); }
+  .hidden { display:none; } .perm { font-size:.82rem; color:var(--muted); word-break:break-word; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Keuangan Rumah Tangga</h1>
+  <p class="sub" id="sub">Masuk untuk melanjutkan.</p>
+
+  <section class="card" id="vLogin">
+    <label for="email">Email</label>
+    <input id="email" type="email" autocomplete="username" inputmode="email">
+    <label for="pw">Kata sandi atau kode setup</label>
+    <input id="pw" type="password" autocomplete="current-password">
+    <button id="btnLogin">Masuk</button>
+    <div class="msg" id="mLogin" role="alert"></div>
+  </section>
+
+  <section class="card hidden" id="vChange">
+    <strong id="changeTitle">Ganti kata sandi</strong>
+    <label for="cur">Kata sandi saat ini / kode setup</label>
+    <input id="cur" type="password" autocomplete="current-password">
+    <label for="np">Kata sandi baru (minimal 8 karakter)</label>
+    <input id="np" type="password" autocomplete="new-password">
+    <label for="np2">Ulangi kata sandi baru</label>
+    <input id="np2" type="password" autocomplete="new-password">
+    <button id="btnChange">Simpan kata sandi</button>
+    <button class="link hidden" id="btnCancelChange">Batal</button>
+    <div class="msg" id="mChange" role="alert"></div>
+  </section>
+
+  <section class="card hidden" id="vHome">
+    <div>Halo, <strong id="name"></strong></div>
+    <div class="perm" id="role"></div>
+    <div class="perm" id="perms"></div>
+    <button class="link" id="btnShowChange">Ganti kata sandi</button>
+    <button class="link" id="btnLogout">Keluar</button>
+    <div class="msg" id="mHome"></div>
+  </section>
+</main>
+<script>
+(function () {
+  var token = null;
+  function $(id) { return document.getElementById(id); }
+  function show(id) { ['vLogin', 'vChange', 'vHome'].forEach(function (v) { $(v).classList.toggle('hidden', v !== id); }); }
+  function say(id, text, cls) { var e = $(id); e.textContent = text || ''; e.className = 'msg' + (cls ? ' ' + cls : ''); }
+  function store(t) { token = t; try { if (t) sessionStorage.setItem('krt_t', t); else sessionStorage.removeItem('krt_t'); } catch (e) {} }
+  function call(endpoint, payload, ok, msgId, btn) {
+    if (btn) btn.disabled = true;
+    google.script.run
+      .withSuccessHandler(function (r) {
+        if (btn) btn.disabled = false;
+        if (r && r.ok) return ok(r.data);
+        var err = (r && r.error) || { message: 'Respons tidak dikenal.' };
+        if (err.code === 'UNAUTHENTICATED') { store(null); show('vLogin'); say('mLogin', err.message, 'err'); return; }
+        var d = err.details && err.details.length ? ' ' + err.details.join(' ') : '';
+        say(msgId, err.message + d, 'err');
+      })
+      .withFailureHandler(function () { if (btn) btn.disabled = false; say(msgId, 'Tidak dapat menghubungi server. Coba lagi.', 'err'); })
+      .apiCall(endpoint, token, payload);
+  }
+  function home(me) {
+    $('name').textContent = me.display_name; $('role').textContent = 'Peran: ' + me.role;
+    $('perms').textContent = 'Izin: ' + me.permissions.join(', ');
+    $('sub').textContent = 'Anda sudah masuk.'; show('vHome');
+  }
+  function afterLogin(d) {
+    store(d.token); $('pw').value = '';
+    if (d.must_change) { $('changeTitle').textContent = 'Buat kata sandi baru'; $('btnCancelChange').classList.add('hidden'); $('sub').textContent = 'Anda wajib membuat kata sandi baru.'; $('cur').value = ''; show('vChange'); return; }
+    call('system.me', {}, home, 'mLogin');
+  }
+  $('btnLogin').onclick = function () {
+    say('mLogin', '');
+    call('auth.login', { email: $('email').value, password: $('pw').value }, afterLogin, 'mLogin', $('btnLogin'));
+  };
+  $('btnChange').onclick = function () {
+    say('mChange', '');
+    if ($('np').value !== $('np2').value) return say('mChange', 'Pengulangan kata sandi tidak sama.', 'err');
+    call('auth.changePassword', { current_password: $('cur').value, new_password: $('np').value }, function (d) {
+      store(d.token); ['cur', 'np', 'np2'].forEach(function (i) { $(i).value = ''; });
+      say('mChange', ''); call('system.me', {}, home, 'mChange');
+    }, 'mChange', $('btnChange'));
+  };
+  $('btnShowChange').onclick = function () { $('changeTitle').textContent = 'Ganti kata sandi'; $('btnCancelChange').classList.remove('hidden'); say('mChange', ''); show('vChange'); };
+  $('btnCancelChange').onclick = function () { show('vHome'); };
+  $('btnLogout').onclick = function () {
+    call('auth.logout', {}, function () { store(null); $('sub').textContent = 'Masuk untuk melanjutkan.'; show('vLogin'); say('mLogin', 'Anda sudah keluar.', 'ok'); }, 'mHome', $('btnLogout'));
+  };
+  $('pw').addEventListener('keydown', function (e) { if (e.key === 'Enter') $('btnLogin').click(); });
+  try { var t = sessionStorage.getItem('krt_t'); if (t) { token = t; call('system.me', {}, home, 'mLogin'); } } catch (e) {}
+})();
+</script>
+</body>
+</html>
