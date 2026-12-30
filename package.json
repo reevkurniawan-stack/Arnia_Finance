@@ -1,7 +1,9 @@
 {
   "private": true,
   "scripts": {
-    "test:ui": "node tests/ui_smoke.js"
+    "test:ui": "node tests/ui_smoke.js",
+    "test:phase4": "node tests/test_phase4.js",
+    "test": "npm run test:phase4 && npm run test:ui"
   },
   "devDependencies": {
     "jsdom": "^26.1.0"
